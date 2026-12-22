@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Basketball Training Hub</title>
+<meta name="claude:search" content="Basketball training web app in a dark orange theme with a dashboard, an interactive half-court shooting heatmap with 11 zones, a tactical whiteboard with draggable players and play presets, a quiz, a workout builder and a vertical jump tracker. Similar to HomeCourt or Nike Training Club.">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+html,body{background:#0F172A;color:#fff;font-family:system-ui,-apple-system,'Noto Sans Thai',sans-serif;min-height:100%}
+.card{background:#1E293B;border:1px solid #334155;border-radius:16px;padding:16px}
+.btn{background:var(--ac,#F97316);color:#fff;border-radius:12px;padding:10px 16px;font-weight:700}
+.btn2{background:#334155;color:#fff;border-radius:12px;padding:10px 16px;font-weight:600}
+.on{background:var(--ac,#F97316)!important}.text-orange-500,.text-orange-400{color:var(--ac,#F97316)!important}
+input,select,textarea{background:#0F172A;border:1px solid #475569;border-radius:10px;padding:10px;width:100%;color:#fff}
+svg{touch-action:none;user-select:none;-webkit-user-select:none}
+.tk{transition:transform .6s ease;cursor:grab}.tk.drag{transition:none;cursor:grabbing}
+.zn{cursor:pointer;transition:fill-opacity .15s}.zn:hover{fill-opacity:.85}
+</style>
+</head>
+<body>
+<nav id="nav" class="fixed z-30 bottom-0 inset-x-0 bg-slate-900/95 border-t border-slate-700 flex justify-around md:inset-y-0 md:right-auto md:w-52 md:flex-col md:justify-start md:gap-2 md:p-4 md:border-t-0 md:border-r" style="padding-bottom:env(safe-area-inset-bottom,0px)"></nav>
+<main id="app" class="max-w-4xl mx-auto p-4 pb-28 md:pl-56"></main>
+<div id="modal"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const NAV=[['dashboard','🏠','Dashboard'],['shoot','🎯','Shooting Lab'],['iq','🧠','IQ Academy'],['cond','💪','Conditioning'],['about','👤','Profile'],['cam','📷','AI Coach']];
+const ZN={paint:'Paint',midL:'Mid-range ซ้าย',midC:'Mid-range กลาง',midR:'Mid-range ขวา',baseL:'Baseline ซ้าย',baseR:'Baseline ขวา',cornL:'3-Point Corner ซ้าย',cornR:'3-Point Corner ขวา',wingL:'Wing ซ้าย',wingR:'Wing ขวา',top:'Top of the Key'};
+const S={page:'dashboard',sel:null,hist:[],iqTab:'quiz',qi:0,pick:null,iq:72,days:3,chk:{},rest:0,
+zones:{paint:[14,22],midL:[6,15],midC:[9,18],midR:[3,14],baseL:[4,10],baseR:[7,12],cornL:[8,16],cornR:[3,11],wingL:[5,16],wingR:[7,15],top:[10,24]},
+vj:[['10/11',48],['24/11',50],['01/12',52],['08/12',54],['15/12',57]],reach:'',touch:'',unit:'cm'};
+
+/* ---------- helpers ---------- */
+const col=z=>!z[1]?'#64748B':z[0]/z[1]*100>50?'#22C55E':z[0]/z[1]*100>=30?'#EAB308':'#EF4444';
+const pc=z=>z[1]?Math.round(z[0]/z[1]*100)+'%':'–';
+const tot=()=>Object.values(S.zones).reduce((a,z)=>[a[0]+z[0],a[1]+z[1]],[0,0]);
+const go=p=>{location.hash=p};
+function nav(){$('#nav').innerHTML=NAV.map(([id,ic,t])=>`<button onclick="go('${id}')" class="flex-1 md:flex-none flex md:flex-row flex-col items-center md:gap-3 gap-0 py-2 md:px-3 md:rounded-xl text-xs md:text-sm ${S.page===id?'text-orange-500 md:bg-slate-800':'text-slate-400'}"><span class="text-xl">${ic}</span>${t}</button>`).join('')}
+function render(){if(S.page!=='cam')camStop();nav();$('#app').innerHTML=({dashboard,shoot,iq,cond,about,cam})[S.page]();if(S.page==='iq'&&S.iqTab==='board')initWB();$('#modal').innerHTML=S.page==='shoot'?modal():''}
+window.addEventListener('hashchange',()=>{S.page=NAV.some(n=>n[0]===location.hash.slice(1))?location.hash.slice(1):'dashboard';S.sel=null;render()});
+
+/* ---------- Court ---------- */
+const CL=`<g fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2" pointer-events="none"><rect x="1" y="1" width="498" height="448"/><rect x="190" y="260" width="120" height="190"/><path d="M190 260A60 60 0 0 1 310 260"/><path d="M50 450V405A200 200 0 0 1 450 405V450"/><path d="M220 425H280"/><circle cx="250" cy="405" r="8" stroke="#F97316"/></g>`;
+const OUT={wingL:'0,0 170,0 250,405 0,360',wingR:'500,0 330,0 250,405 500,360',top:'170,0 330,0 250,405',cornL:'0,360 250,360 250,450 0,450',cornR:'500,360 250,360 250,450 500,450'};
+const INN={midL:'0,340 190,340 190,260 170,0 0,0',midC:'190,260 310,260 330,0 170,0',midR:'500,340 310,340 310,260 330,0 500,0',baseL:'0,340 190,340 190,450 0,450',baseR:'500,340 310,340 310,450 500,450'};
+const LP={paint:[250,350],midL:[120,290],midC:[250,235],midR:[380,290],baseL:[120,395],baseR:[380,395],cornL:[25,420],cornR:[475,420],wingL:[85,150],wingR:[415,150],top:[250,100]};
+const poly=(id,p)=>`<polygon class="zn" onclick="pickZone('${id}')" points="${p}" fill="${col(S.zones[id])}" fill-opacity=".55" stroke="#0F172A" stroke-width="2"/>`;
+function shoot(){
+const t=tot(),lab=Object.keys(LP).map(id=>{const [x,y]=LP[id],z=S.zones[id],s=id.startsWith('corn')?11:15;return `<text x="${x}" y="${y}" text-anchor="middle" fill="#fff" font-weight="700" font-size="${s}" pointer-events="none">${pc(z)}<tspan x="${x}" dy="14" font-size="${s-4}" font-weight="400" opacity=".85">${z[0]}/${z[1]}</tspan></text>`}).join('');
+return `<h1 class="text-2xl font-extrabold mb-1">🎯 Shooting Lab</h1><p class="text-slate-400 mb-3 text-sm">แตะโซนบนสนามเพื่อบันทึกการชูต สีจะเปลี่ยนตามความแม่นยำ</p>
+<div class="card"><svg viewBox="0 0 500 450" class="w-full max-w-xl mx-auto rounded-lg" style="background:#172033"><defs><clipPath id="in"><path d="M50 450V405A200 200 0 0 1 450 405V450Z"/></clipPath></defs>
+${poly('wingL',OUT.wingL)}${poly('wingR',OUT.wingR)}${poly('top',OUT.top)}${poly('cornL',OUT.cornL)}${poly('cornR',OUT.cornR)}
+<g clip-path="url(#in)">${Object.keys(INN).map(k=>poly(k,INN[k])).join('')}</g>
+${poly('paint','190,260 310,260 310,450 190,450')}${CL}${lab}</svg>
+<div class="flex flex-wrap gap-3 justify-center mt-3 text-xs"><span><b style="color:#22C55E">●</b> &gt; 50%</span><span><b style="color:#EAB308">●</b> 30–50%</span><span><b style="color:#EF4444">●</b> &lt; 30%</span><span><b style="color:#64748B">●</b> ยังไม่มีข้อมูล</span></div></div>
+<div class="grid grid-cols-3 gap-3 mt-3 text-center"><div class="card"><div class="text-2xl font-extrabold text-orange-500">${t[0]}</div><div class="text-xs text-slate-400">เข้า</div></div><div class="card"><div class="text-2xl font-extrabold">${t[1]}</div><div class="text-xs text-slate-400">ทั้งหมด</div></div><div class="card"><div class="text-2xl font-extrabold">${pc(t)}</div><div class="text-xs text-slate-400">FG%</div></div></div>`}
+function modal(){if(!S.sel)return'';const z=S.zones[S.sel];return `<div class="fixed inset-0 z-40 bg-black/60 flex items-end md:items-center justify-center" onclick="S.sel=null;render()"><div class="card w-full max-w-md rounded-b-none md:rounded-b-2xl" style="padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))" onclick="event.stopPropagation()">
+<div class="flex justify-between items-start"><div><div class="text-xs text-slate-400">โซนที่เลือก</div><div class="text-xl font-extrabold">${ZN[S.sel]}</div></div><button class="text-slate-400 text-2xl" onclick="S.sel=null;render()">✕</button></div>
+<div class="text-center my-4"><div class="text-5xl font-black" style="color:${col(z)}">${pc(z)}</div><div class="text-slate-400">${z[0]} เข้า / ${z[1]} ครั้ง</div></div>
+<div class="grid grid-cols-2 gap-3"><button class="btn" style="background:#16A34A" onclick="shot(1)">+1 เข้า (Make)</button><button class="btn" style="background:#DC2626" onclick="shot(0)">+1 พลาด (Miss)</button></div>
+<button class="btn2 w-full mt-3 ${S.hist.length?'':'opacity-40'}" onclick="undo()">↩︎ ยกเลิกครั้งล่าสุด</button></div></div>`}
+function pickZone(id){S.sel=id;render()}
+function shot(m){const z=S.zones[S.sel];z[1]++;if(m)z[0]++;S.hist.push([S.sel,m]);render()}
+function undo(){const h=S.hist.pop();if(!h)return;const z=S.zones[h[0]];z[1]--;if(h[1])z[0]--;S.sel=h[0];render()}
+
+/* ---------- Dashboard ---------- */
+function dashboard(){const t=tot(),best=S.vj[S.vj.length-1][1];
+return `<h1 class="text-2xl font-extrabold">สวัสดี ${esc(S.pf.nick||S.pf.name||'นักกีฬา')} ${S.pf.av}</h1><p class="text-slate-400 mb-4 text-sm">สรุปการซ้อมสัปดาห์นี้</p>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3">${[['ช็อตที่ชูต',t[1]],['FG%',pc(t)],['เวทเทรนนิ่ง (นาที)',135],['Basketball IQ',S.iq]].map(([l,v])=>`<div class="card"><div class="text-3xl font-black text-orange-500">${v}</div><div class="text-xs text-slate-400">${l}</div></div>`).join('')}</div>
+<div class="card mt-3"><div class="text-xs text-orange-500 font-bold">DAILY WORKOUT</div><div class="text-lg font-extrabold">Vertical Power + Core</div><div class="text-slate-400 text-sm">Box Jump 4×5 · Split Squat 3×8 · Plank 3×45 วิ · ระยะกระโดดล่าสุด ${best} ซม.</div></div>
+${camCard()}<div class="grid md:grid-cols-3 gap-3 mt-3">${[['shoot','🎯','Shooting Lab','บันทึกการชูตและดู Heatmap'],['iq','🧠','IQ Academy','Quiz และ Tactical Whiteboard'],['cond','💪','Conditioning','สร้างตารางซ้อมและวัดแรงกระโดด']].map(([p,i,t,d])=>`<button class="card text-left hover:border-orange-500" onclick="go('${p}')"><div class="text-3xl">${i}</div><div class="font-bold">${t}</div><div class="text-xs text-slate-400">${d}</div></button>`).join('')}</div>`}
+
+/* ---------- IQ Academy ---------- */
+const QZ=[{q:'ทีมรับแบบ Drop เจอ Pick & Roll บิ๊กควรยืนตรงไหน?',o:['ถอยลงมาระหว่างลูกบอลกับแป้น','ขึ้นประกบสูงที่เส้น 3 แต้ม','ยืนที่มุมสนาม'],a:0,e:'Drop coverage ให้บิ๊กอยู่ใต้ระดับสกรีน กันการเจาะเข้าห่วงและ roll man ส่วนการ์ดต้องไล่ตามบอลกลับมาให้ทัน'},
+{q:'ตามอยู่ 3 แต้ม เหลือ 10 วินาที ถือบอลอยู่ ควรทำอย่างไร?',o:['หาจังหวะยิง 3 แต้มที่เปิดเพื่อตีเสมอ','เจาะเข้าไปเล่น 2 แต้ม','ถ่วงเวลารอให้เหลือ 2 วินาที'],a:0,e:'การทำ 2 แต้มทำให้ยังตามอยู่ 1 แต้ม และต้องหยุดเกมรับอีกรอบ ควรหาช็อต 3 แต้มที่เปิดภายในเวลาที่เหลือ'}];
+const KC=[['Spacing','รักษาระยะห่างระหว่างผู้เล่นประมาณ 4–5 เมตร เพื่อให้เลนโล่งและกองหลังช่วยกันยาก'],['Off-ball movement','การตัด (cut) การใช้สกรีน และการวิ่งออกจากบอล สร้างช็อตเปิดได้มากกว่าการเลี้ยงบอลเอง']];
+function iq(){return `<h1 class="text-2xl font-extrabold mb-3">🧠 Basketball IQ Academy</h1><div class="grid grid-cols-2 gap-2 mb-3"><button class="btn2 ${S.iqTab==='quiz'?'on':''}" onclick="S.iqTab='quiz';render()">Quiz</button><button class="btn2 ${S.iqTab==='board'?'on':''}" onclick="S.iqTab='board';render()">Tactical Whiteboard</button></div>${S.iqTab==='quiz'?quiz():board()}`}
+function quiz(){const q=QZ[S.qi%QZ.length];return `<div class="card"><div class="text-xs text-slate-400">คะแนน IQ: ${S.iq} · ข้อ ${S.qi%QZ.length+1}/${QZ.length}</div><div class="font-bold text-lg my-2">${q.q}</div>
+${q.o.map((o,i)=>`<button class="btn2 w-full text-left mb-2 ${S.pick!==null?(i===q.a?'!bg-green-700':i===S.pick?'!bg-red-700':''):''}" ${S.pick!==null?'disabled':''} onclick="ans(${i})">${o}</button>`).join('')}
+${S.pick!==null?`<div class="text-sm text-slate-300 mt-2">💡 ${q.e}</div><button class="btn mt-3" onclick="S.qi++;S.pick=null;render()">ข้อต่อไป →</button>`:''}</div>
+<div class="grid md:grid-cols-2 gap-3 mt-3">${KC.map(k=>`<div class="card"><div class="font-bold text-orange-500">${k[0]}</div><div class="text-sm text-slate-300">${k[1]}</div></div>`).join('')}</div>`}
+function ans(i){S.pick=i;if(i===QZ[S.qi%QZ.length].a)S.iq=Math.min(100,S.iq+3);render()}
+
+/* ---------- Tactical Whiteboard ---------- */
+const NM=['O1','O2','O3','O4','O5','X1','X2','X3','X4','X5','🏀'];
+const BASE=[[250,130],[90,200],[410,200],[70,390],[430,390],[250,190],[110,260],[390,260],[110,380],[390,380],[262,140]];
+const PS={
+'Pick and Roll':[{p:[[250,150],[70,380],[430,380],[60,200],[190,210],[250,205],[90,370],[420,370],[80,215],[200,300],[262,160]],n:['O1: ถือบอลที่ top เรียกสกรีน','O5: ขึ้นไปตั้งสกรีนให้ O1','O2, O3, O4: ยืนมุมและวิง เพื่อดึงกองหลังออก','X1/X5: ตัดสินใจ Drop หรือ Hedge']},
+{p:[[330,230],[70,380],[430,380],[60,200],[270,330],[300,260],[90,370],[420,370],[80,215],[280,290],[342,240]],n:['O1: เลี้ยงเฉียดสกรีนแล้วเจาะเข้าหาห่วง','O5: Roll ลงเลนทันทีหลังสกรีน เพื่อรอรับบอล','X1: ตามหลัง O1 (go over)','X5: ถอยตัว Drop กันการ Roll']}],
+'Horns Set':[{p:[[250,130],[70,390],[430,390],[190,205],[310,205],[250,190],[90,380],[410,380],[200,260],[300,260],[262,140]],n:['O1: ถือบอลที่ top ของเลน','O4 และ O5: ยืนที่ elbow ทั้งสองข้าง','O2, O3: ยืนมุมสนามให้ Spacing','ฝ่ายรับต้องเลือกว่าจะป้องกันสกรีนฝั่งไหน']},
+{p:[[320,250],[70,390],[430,390],[190,195],[310,205],[300,210],[90,380],[410,380],[200,260],[300,290],[190,185]],n:['O1: ส่งให้ O5 ที่ elbow ซ้าย แล้วตัดผ่านสกรีนของ O4','O4: ตั้งสกรีนให้ O1 ตัดผ่าน','O5: ถือบอลเลือกส่งให้ O1 หรือยิงเอง','O2, O3: อยู่มุมเพื่อรอรับบอลสวิง']}],
+'2-3 Zone Defense':[{p:[[250,150],[110,230],[390,230],[60,390],[250,300],[200,240],[300,240],[150,370],[250,350],[350,370],[262,160]],n:['X1, X2: ยืนด้านบนกดดันคนถือบอลและกันการส่งเข้า high post','X3, X5: ดูแลมุมและฝั่งล่างทั้งสองข้าง','X4: คุมกลางเลน กัน post-up','O5 (high post) คือจุดที่ทำให้โซนแตก']},
+{p:[[250,150],[110,230],[390,230],[60,390],[250,300],[160,250],[270,235],[130,360],[240,340],[340,370],[122,240]],n:['บอลสวิงไป O2 ด้านซ้าย','X1 ขยับกดดัน O2 · X2 ปิด high post','X3 ขึ้นออกมาปิดมุมฝั่งบอล · X4 และ X5 สไลด์ตาม','ฝั่ง weak side ต้องยืนบีบเข้ากลางเลน']}]};
+let POS=BASE.map(a=>[...a]);
+function board(){return `<div class="card"><div class="flex flex-wrap gap-2 mb-3">${Object.keys(PS).map(k=>`<button class="btn2 text-sm" onclick="preset('${k}',0)">${k}</button>`).join('')}<button class="btn2 text-sm" onclick="resetWB()">รีเซ็ต</button></div>
+<svg id="wb" viewBox="0 0 500 450" class="w-full max-w-xl mx-auto rounded-lg" style="background:#172033">${CL}<g id="tks"></g></svg>
+<div id="wbn" class="mt-3 text-sm text-slate-300">ลากผู้เล่น O1–O5, X1–X5 และลูกบอลได้อิสระ หรือเลือกแผนการเล่นด้านบน</div></div>`}
+function initWB(){const g=$('#tks');g.innerHTML=NM.map((n,i)=>{const o=i<5,b=i===10;return `<g class="tk" data-i="${i}" style="transform:translate(${POS[i][0]}px,${POS[i][1]}px)"><circle r="${b?10:17}" fill="${b?'#B45309':o?'#F97316':'#0F172A'}" stroke="#fff" stroke-width="2.5"/>${b?'':`<text y="5" text-anchor="middle" fill="#fff" font-weight="800" font-size="13" pointer-events="none">${n}</text>`}</g>`}).join('');
+const svg=$('#wb');let d=null;
+g.querySelectorAll('.tk').forEach(el=>el.addEventListener('pointerdown',e=>{d=el;el.classList.add('drag');svg.setPointerCapture(e.pointerId)}));
+svg.addEventListener('pointermove',e=>{if(!d)return;const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse()),i=+d.dataset.i;POS[i]=[Math.max(15,Math.min(485,q.x)),Math.max(15,Math.min(435,q.y))];d.style.transform=`translate(${POS[i][0]}px,${POS[i][1]}px)`});
+const end=()=>{if(d)d.classList.remove('drag');d=null};svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end)}
+function applyPos(p){POS=p.map(a=>[...a]);document.querySelectorAll('.tk').forEach(el=>{const i=+el.dataset.i;el.style.transform=`translate(${POS[i][0]}px,${POS[i][1]}px)`})}
+function preset(k,s){const st=PS[k][s];applyPos(st.p);const nx=PS[k][s+1]?`<button class="btn mt-3" onclick="preset('${k}',${s+1})">ขั้นตอนถัดไป →</button>`:`<button class="btn2 mt-3" onclick="preset('${k}',0)">↺ ดูซ้ำ</button>`;
+$('#wbn').innerHTML=`<div class="font-bold text-orange-500 mb-1">${k} · ขั้นที่ ${s+1}/${PS[k].length}</div><ul class="list-disc pl-5 space-y-1">${st.n.map(x=>`<li>${x}</li>`).join('')}</ul>${nx}`}
+function resetWB(){applyPos(BASE);$('#wbn').textContent='รีเซ็ตตำแหน่งแล้ว ลากผู้เล่นได้อิสระ'}
+
+/* ---------- Exercise illustrations (inline SVG) ---------- */
+const IL={
+plank:[[50,32,'M46 36L10 49M44 38V52']],
+side:[[42,18,'M38 22L10 48M36 24V52']],
+dead:[[8,40,'M12 43H36M36 43L42 30H52M16 43V26']],
+bird:[[50,22,'M44 28H18M44 28V52M18 28V52'],[50,22,'M44 28H18M44 28L58 22M44 28V52M18 28L2 30M18 28V52']],
+glute:[[6,42,'M10 44H34M34 44L42 30L46 50'],[6,42,'M10 44L32 30M32 30L42 30L46 50']],
+box:[[14,24,'M16 28L14 40L8 46L10 54M14 40L22 46L20 54','M38 38H56V54H38Z'],[46,10,'M46 14V28M46 28L42 38M46 28L50 38M46 18L38 24M46 18L54 24','M38 38H56V54H38Z']],
+depth:[[12,14,'M12 18V30M12 30L9 36M12 30L15 36M12 22L6 28M12 22L18 28','M2 36H24V54H2Z'],[38,8,'M38 12V28M38 28L34 38M38 28L42 38M38 14L32 6M38 14L44 6','M2 36H24V54H2Z']],
+split:[[30,10,'M30 14V32M30 32L42 38V54M30 32L18 40M30 18L24 28','M2 42H18V54H2Z']],
+trap:[[18,18,'M22 22L38 36M38 36L34 46L36 54M22 22V46','M12 48H32M12 44V52M32 44V52'],[30,8,'M30 12V34M30 34V54M30 14V34','M22 36H38M22 32V40M38 32V40']],
+ladder:[[30,12,'M30 16V32M30 32L24 42M30 32L36 44M30 20L22 28M30 20L38 26','M8 38H52M8 48H52M12 38V48M22 38V48M32 38V48M42 38V48M52 38V48']],
+shuf:[[30,14,'M30 18V32M30 22L20 30M30 22L40 30M30 32L18 44V54M30 32L42 44V54','M8 6H22M12 2L8 6L12 10M52 6H38M48 2L52 6L48 10']],
+slide:[[30,14,'M30 18V32M30 22L16 28M30 22L44 28M30 32L18 44V54M30 32L42 44V54','M52 6H38M48 2L52 6L48 10']],
+shut:[[30,12,'M30 16V28M30 28L26 36M30 28L34 36M30 20L24 26M30 20L36 26','M4 46L8 36L12 46ZM26 46L30 36L34 46ZM48 46L52 36L56 46ZM10 52H50M14 48L10 52L14 56M46 48L50 52L46 56']],
+pall:[[30,10,'M30 14V34M30 34L26 54M30 34L36 54M30 20L36 22','M4 21H30M4 17V25'],[30,10,'M30 14V34M30 34L26 54M30 34L36 54M30 20L52 20','M4 20H30M4 16V24']],
+hang:[[30,14,'M30 18V36M30 36V52M24 4L28 18M36 4L32 18','M6 4H54'],[30,14,'M30 18V36M30 36L42 32L42 44M24 4L28 18M36 4L32 18','M6 4H54']]};
+const KBI=['plank','dead','side','bird','glute'];
+function ill(id){const f=IL[id];if(!f)return'';return `<svg viewBox="0 0 ${60*f.length} 60" class="shrink-0 rounded-lg" style="width:${f.length*52}px;height:52px;background:#0F172A;border:1px solid #334155" fill="none" stroke-linecap="round" stroke-linejoin="round">${f.map((a,i)=>`<g transform="translate(${60*i} 0)"><path d="M0 55H60" stroke="#334155"/><circle cx="${a[0]}" cy="${a[1]}" r="4" stroke="#fff" stroke-width="2"/><path d="${a[2]}" stroke="#fff" stroke-width="2.5"/><path d="${a[3]||''}" stroke="#F97316" stroke-width="2"/></g>`).join('')}</svg>`}
+
+/* ---------- AI Camera Coach ---------- */
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+const C={mode:0,side:0,facing:'user',rt:0,stream:null,lm:null,run:false,W:1,H:1,lt:-1,shot:null,last:null,cal:null,cur:null,kh:[],rep:{n:0,st:'up',air:false,peak:0},cs:{sq:0,pg:0,vj:0,best:0}};
+try{Object.assign(C.cs,JSON.parse(localStorage.getItem('bth_cam')||'{}'))}catch(e){}
+const $i=id=>document.getElementById(id),csave=()=>{try{localStorage.setItem('bth_cam',JSON.stringify(C.cs))}catch(e){}};
+function camCard(){const c=C.cs;return `<div class='card mt-3'><div class='text-xs text-orange-500 font-bold'>AI CAMERA COACH</div><div class='grid grid-cols-4 gap-2 text-center mt-1'>${[['Squat',c.sq],['Pogo',c.pg],['V-Jump',c.vj],['สูงสุด (ซม.)',c.best||'–']].map(x=>`<div><div class='text-xl font-black'>${x[1]}</div><div class='text-[10px] text-slate-400'>${x[0]}</div></div>`).join('')}</div></div>`}
+function cam(){const h=S.pf.h||170;return `<h1 class='text-2xl font-extrabold mb-1'>📷 AI Camera Coach</h1><p class='text-slate-400 text-sm mb-3'>MediaPipe Pose ประมวลผลบนเครื่องคุณทั้งหมด ไม่ส่งวิดีโอไปไหน</p>
+<div class='card'><div class='flex flex-wrap gap-2 mb-3'><button id='cgo' class='btn' onclick='camToggle()'>▶ เริ่มกล้อง</button><button class='btn2' onclick='camFlip()'>🔄 สลับกล้อง</button><button id='m0' class='btn2 on' onclick='camMode(0)'>Shooting Form</button><button id='m1' class='btn2' onclick='camMode(1)'>Plyometrics</button></div>
+<div class='relative rounded-xl overflow-hidden bg-black' style='min-height:200px'><video id='cv' playsinline muted class='w-full block'></video><canvas id='cc' class='absolute inset-0 w-full h-full'></canvas><div id='cb' class='absolute top-2 inset-x-2 text-center text-sm rounded-lg p-1 hidden' style='background:#EA580Ce6'></div></div><div id='cm' class='text-sm text-slate-300 mt-2'>กด “เริ่มกล้อง” แล้วยืนให้เห็นทั้งตัว</div></div>
+<div id='p0' class='card mt-3'><div class='flex gap-2 items-center mb-2'><span class='text-sm text-slate-400'>แขนข้างที่ถนัด</span><button id='s0' class='btn2 on !py-1' onclick='camSide(0)'>ขวา</button><button id='s1' class='btn2 !py-1' onclick='camSide(1)'>ซ้าย</button></div><div class='grid grid-cols-2 gap-3 text-center'><div class='card'><div id='le' class='text-3xl font-black'>–</div><div class='text-xs text-slate-400'>มุมข้อศอก</div></div><div class='card'><div id='lk' class='text-3xl font-black'>–</div><div class='text-xs text-slate-400'>มุมเข่า</div></div></div><button class='btn w-full mt-3' onclick='camCap()'>จับจังหวะยิงล่าสุด</button><div id='ls' class='text-sm mt-3 text-slate-300'>ยังไม่มีการยิง ลองตั้งบอลแล้วเหยียดแขนให้สุด</div></div>
+<div id='p1' class='card mt-3 hidden'><div class='flex flex-wrap gap-2 mb-3'>${['Squat','Pogo Jumps','Vertical Jump'].map((l,k)=>`<button id='t${k}' class='btn2 text-sm ${k?'':'on'}' onclick='camType(${k})'>${l}</button>`).join('')}</div><div class='grid grid-cols-2 gap-3'><div><label class='text-xs text-slate-400'>ส่วนสูงของคุณ (ซม.)</label><input id='ch' type='number' value='${h}'></div><button class='btn2 self-end' onclick='camCal()'>📍 Calibrate จุดยืนปกติ</button></div><div class='grid grid-cols-3 gap-3 text-center mt-3'><div class='card'><div id='rc' class='text-3xl font-black'>0</div><div class='text-xs text-slate-400'>ครั้ง</div></div><div class='card'><div id='rj' class='text-3xl font-black'>–</div><div class='text-xs text-slate-400'>ล่าสุด (ซม.)</div></div><div class='card'><div id='rb' class='text-3xl font-black'>${C.cs.best||'–'}</div><div class='text-xs text-slate-400'>สูงสุด (ซม.)</div></div></div><div class='text-xs text-slate-400 mt-2'>Pogo และ Vertical Jump ต้องกด Calibrate ตอนยืนนิ่งเห็นทั้งตัวก่อน ค่าความสูงเป็นการประมาณคร่าวๆ</div><button class='btn2 w-full mt-3' onclick='camReset()'>รีเซ็ตตัวนับ</button></div>`}
+const camMsg=t=>{const e=$i('cm');if(e)e.textContent=t};
+function camWarn(t){const b=$i('cb');if(b){b.textContent=t||'';b.classList.toggle('hidden',!t)}}
+function camMode(m){C.mode=m;$i('p0').classList.toggle('hidden',!!m);$i('p1').classList.toggle('hidden',!m);$i('m0').classList.toggle('on',!m);$i('m1').classList.toggle('on',!!m)}
+function camSide(s){C.side=s;$i('s0').classList.toggle('on',!s);$i('s1').classList.toggle('on',!!s)}
+function camType(t){C.rt=t;[0,1,2].forEach(k=>$i('t'+k).classList.toggle('on',k===t));camReset()}
+function camReset(){C.rep={n:0,st:'up',air:false,peak:0};$i('rc').textContent=0}
+function camCal(){const l=C.cur;if(!l){camMsg('เริ่มกล้องและยืนให้เห็นทั้งตัวก่อน');return}const a=(l[27].y+l[28].y)/2,hb=a-l[0].y;if(hb<0.2){camMsg('ถอยหลังให้เห็นทั้งตัวก่อน Calibrate');return}C.cal={g:a,hb};camMsg('Calibrate แล้ว พร้อมเริ่ม')}
+async function camToggle(){if(C.run){camStop();return}
+if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('เปิดกล้องไม่ได้: ต้องเปิดผ่าน HTTPS หรือ localhost เท่านั้น');return}
+camMsg('กำลังโหลดโมเดล…');$i('cgo').textContent='…';
+let st='import';try{if(!C.lm){const m=await import(MP+'/vision_bundle.mjs');st='model';C.PL=m.PoseLandmarker;const fs=await m.FilesetResolver.forVisionTasks(MP+'/wasm');for(const d of ['GPU','CPU']){try{C.lm=await C.PL.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',numPoses:1});break}catch(e){}}if(!C.lm)throw new Error('createFromOptions failed')}}catch(e){console.error(e);camMsg('['+st+'] '+((e&&e.message)||e)+' · โหลดโมเดล MediaPipe ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ต หรือเปิดไฟล์นี้จากเครื่อง/โฮสต์ HTTPS ของคุณเอง (หน้าที่แสดงใน claude.ai บล็อกการโหลดโมเดลจากเว็บภายนอก)');$i('cgo').textContent='▶ เริ่มกล้อง';return}
+try{await camStart()}catch(e){camMsg(e&&e.name==='NotAllowedError'?'ไม่ได้รับอนุญาตให้ใช้กล้อง กรุณาอนุญาตในการตั้งค่าเบราว์เซอร์แล้วลองใหม่':'เปิดกล้องไม่สำเร็จ ตรวจสอบว่ามีกล้องและไม่ถูกแอปอื่นใช้อยู่');$i('cgo').textContent='▶ เริ่มกล้อง'}}
+async function camStart(){const v=$i('cv');C.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:C.facing,width:{ideal:640},height:{ideal:480}},audio:false});v.srcObject=C.stream;await v.play();const t=C.facing==='user'?'scaleX(-1)':'';v.style.transform=t;$i('cc').style.transform=t;C.run=true;$i('cgo').textContent='⏹ หยุดกล้อง';camMsg('กล้องทำงานอยู่ ถอยให้เห็นทั้งตัว');requestAnimationFrame(camLoop)}
+function camStop(){C.run=false;C.cur=null;if(C.stream){C.stream.getTracks().forEach(t=>t.stop());C.stream=null}const b=$i('cgo');if(b)b.textContent='▶ เริ่มกล้อง'}
+function camFlip(){C.facing=C.facing==='user'?'environment':'user';if(C.run){camStop();camToggle()}}
+function camLoop(){if(!C.run)return;const v=$i('cv');if(v&&v.readyState>=2&&v.currentTime!==C.lt){C.lt=v.currentTime;const r=C.lm.detectForVideo(v,performance.now()),cv=$i('cc');C.W=cv.width=v.videoWidth;C.H=cv.height=v.videoHeight;const x=cv.getContext('2d'),l=r.landmarks&&r.landmarks[0];C.cur=l||null;if(l){camDraw(x,l);camFrame(l);camLogic(l,x)}else camWarn('ไม่พบตัวคน ถอยหลังให้เห็นทั้งตัว')}requestAnimationFrame(camLoop)}
+function camDraw(x,l){x.lineWidth=3;x.strokeStyle='#F97316';C.PL.POSE_CONNECTIONS.forEach(c=>{const a=l[c.start],b=l[c.end];if(c.start>10&&c.end>10&&a.visibility>.4&&b.visibility>.4){x.beginPath();x.moveTo(a.x*C.W,a.y*C.H);x.lineTo(b.x*C.W,b.y*C.H);x.stroke()}});x.fillStyle='#22C55E';l.forEach((p,i)=>{if(i>10&&p.visibility>.4){x.beginPath();x.arc(p.x*C.W,p.y*C.H,5,0,7);x.fill()}})}
+function camFrame(l){const s=C.side?[11,27]:[12,28],k=C.mode?[11,12,27,28]:s,bad=k.some(i=>l[i].visibility<.5||l[i].y>.985||l[i].y<.01||l[i].x<.01||l[i].x>.99);camWarn(bad?'ถอยหลังให้เห็นทั้งตัว (ไหล่และข้อเท้าต้องอยู่ในกรอบ)':'')}
+const P=(l,i)=>({x:l[i].x*C.W,y:l[i].y*C.H});
+const ang=(a,b,c)=>{const u=[a.x-b.x,a.y-b.y],w=[c.x-b.x,c.y-b.y],m=Math.hypot(u[0],u[1])*Math.hypot(w[0],w[1]);return m?Math.round(Math.acos(Math.max(-1,Math.min(1,(u[0]*w[0]+u[1]*w[1])/m)))*180/Math.PI):0};
+function ctxTxt(x,t,p){x.save();x.translate(p.x*C.W+8,p.y*C.H-8);if(C.facing==='user')x.scale(-1,1);x.fillText(t,0,0);x.restore()}
+function camLogic(l,x){if(!C.mode){const I=C.side?[11,13,15,23,25,27]:[12,14,16,24,26,28],el=ang(P(l,I[0]),P(l,I[1]),P(l,I[2])),kn=ang(P(l,I[3]),P(l,I[4]),P(l,I[5])),now=Date.now();
+$i('le').textContent=el+'°';$i('lk').textContent=kn+'°';$i('le').style.color=(el>=75&&el<=105)||el>=160?'#22C55E':'';$i('lk').style.color=kn<=150?'#22C55E':'';
+x.font='bold 22px sans-serif';x.fillStyle='#fff';ctxTxt(x,el+'°',l[I[1]]);ctxTxt(x,kn+'°',l[I[4]]);
+C.kh.push([now,kn]);C.kh=C.kh.filter(a=>now-a[0]<1500);const up=l[I[2]].y<l[I[1]].y,s=C.shot;
+if(!s){if(el<115&&up)C.shot={set:el,kn:Math.min(...C.kh.map(a=>a[1])),fo:el,ext:false}}
+else{if(!s.ext)s.set=Math.min(s.set,el);s.kn=Math.min(s.kn,kn);s.fo=Math.max(s.fo,el);if(el>=150)s.ext=true;if(s.ext&&(el<135||!up))camFin();else if(!s.ext&&!up&&el>115)C.shot=null}}
+else{const r=C.rep,t=C.rt;if(t===0){const kn=(ang(P(l,23),P(l,25),P(l,27))+ang(P(l,24),P(l,26),P(l,28)))/2;if(r.st==='up'&&kn<105)r.st='dn';else if(r.st==='dn'&&kn>160){r.st='up';rep(0)}}
+else if(C.cal){const a=(l[27].y+l[28].y)/2,lift=(C.cal.g-a)/C.cal.hb;if(!r.air&&lift>(t===2?.05:.03)){r.air=true;r.peak=lift}else if(r.air){r.peak=Math.max(r.peak,lift);if(lift<.015){r.air=false;rep(t,r.peak)}}}else camMsg('กด Calibrate ขณะยืนนิ่งเห็นทั้งตัวก่อน')}}
+function rep(t,pk){C.rep.n++;$i('rc').textContent=C.rep.n;const c=C.cs;if(t===0)c.sq++;else if(t===1)c.pg++;else c.vj++;if(pk!==undefined){const cm=Math.round(pk*0.87*(+$i('ch').value||170));$i('rj').textContent=cm;if(t===2&&cm>c.best){c.best=cm;$i('rb').textContent=cm}}csave()}
+function showShot(s){const f=[[s.set>=70&&s.set<=110,s.set>110?'ตั้งบอล '+s.set+'°: ข้อศอกเปิดกว้าง/บอลต่ำไป':s.set<70?'ตั้งบอล '+s.set+'°: งอข้อศอกมากเกินไป':'ตั้งบอล '+s.set+'° ดี'],[s.kn<=150,s.kn<=150?'ย่อเข่า '+s.kn+'° ดี':'เข่าไม่ย่อ ('+s.kn+'°) ลองย่อเข่าให้มากขึ้น'],[s.fo>=160,s.fo>=160?'เหยียดแขน '+s.fo+'° สุด':'แขนเหยียดไม่สุด ('+s.fo+'°)']];$i('ls').innerHTML=f.map(a=>`<div style='color:${a[0]?'#22C55E':'#F97316'}'>${a[0]?'✔':'✖'} ${a[1]}</div>`).join('')}
+function camFin(){const s=C.shot;if(!s)return;C.shot=null;C.last=s;showShot(s)}
+function camCap(){if(C.shot)camFin();else if(C.last)showShot(C.last);else $i('ls').textContent='ยังไม่มีการยิง'}
+
+/* ---------- Profile ---------- */
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const AV=['🏀','🔥','⭐','🦁','🐺','⚡','👑','🚀'],AC=['#F97316','#22C55E','#3B82F6','#A855F7','#EF4444','#EAB308'];
+S.pf={name:'',nick:'',num:'',pos:'Point Guard',team:'',h:'',w:'',av:'🏀',ac:'#F97316',bio:''};
+try{Object.assign(S.pf,JSON.parse(localStorage.getItem('bth_pf')||'{}'))}catch(e){}
+function applyAc(){document.documentElement.style.setProperty('--ac',S.pf.ac)}applyAc();
+function pf(k,v,r){S.pf[k]=v;try{localStorage.setItem('bth_pf',JSON.stringify(S.pf))}catch(e){}applyAc();if(r)render();else{const e=$('#pfv');if(e)e.innerHTML=pfv()}}
+function pfv(){const p=S.pf;return `<div class="flex items-center gap-4"><div class="w-20 h-20 rounded-full flex items-center justify-center text-4xl shrink-0" style="background:${p.ac}33;border:3px solid ${p.ac}">${p.av}</div><div class="min-w-0"><div class="text-xl font-extrabold truncate">${esc(p.name)||'ชื่อของคุณ'}${p.nick?` <span class="text-slate-400 text-sm font-normal">“${esc(p.nick)}”</span>`:''}</div><div class="text-sm text-slate-300">${p.num?'#'+esc(p.num)+' · ':''}${p.pos}${p.team?' · '+esc(p.team):''}</div><div class="text-xs text-slate-400">${p.h?'สูง '+esc(p.h)+' ซม.':''}${p.h&&p.w?' · ':''}${p.w?'หนัก '+esc(p.w)+' กก.':''}</div></div></div>${p.bio?`<p class="text-sm text-slate-300 mt-3">${esc(p.bio)}</p>`:''}`}
+function profile(){const p=S.pf,fld=(k,l,t)=>`<div><label class="text-xs text-slate-400">${l}</label><input type="${t||'text'}" value="${esc(p[k])}" oninput="pf('${k}',this.value)"></div>`;
+return `<h1 class="text-2xl font-extrabold mb-3">👤 โปรไฟล์ของฉัน</h1><div class="card"><div id="pfv">${pfv()}</div></div>
+<div class="card mt-3"><div class="grid grid-cols-2 gap-3">${fld('name','ชื่อ')}${fld('nick','ชื่อเล่น / ฉายา')}${fld('num','เบอร์เสื้อ','number')}${fld('team','ทีม')}${fld('h','ส่วนสูง (ซม.)','number')}${fld('w','น้ำหนัก (กก.)','number')}</div>
+<label class="text-xs text-slate-400 block mt-3 mb-1">ตำแหน่ง</label><div class="flex flex-wrap gap-2">${['Point Guard','Shooting Guard','Small Forward','Power Forward','Center'].map(x=>`<button class="btn2 text-sm ${p.pos===x?'on':''}" onclick="pf('pos','${x}',1)">${x}</button>`).join('')}</div>
+<label class="text-xs text-slate-400 block mt-3 mb-1">อวตาร</label><div class="flex flex-wrap gap-2">${AV.map(x=>`<button class="btn2 text-2xl !p-2 ${p.av===x?'on':''}" onclick="pf('av','${x}',1)">${x}</button>`).join('')}</div>
+<label class="text-xs text-slate-400 block mt-3 mb-1">สีธีม</label><div class="flex gap-3">${AC.map(c=>`<button class="w-9 h-9 rounded-full" style="background:${c};border:3px solid ${p.ac===c?'#fff':'transparent'}" onclick="pf('ac','${c}',1)"></button>`).join('')}</div>
+<label class="text-xs text-slate-400 block mt-3 mb-1">เกี่ยวกับตัวฉัน</label><textarea rows="3" oninput="pf('bio',this.value)">${esc(p.bio)}</textarea></div>`}
+
+/* ---------- About ---------- */
+function about(){return `${profile()}<div class="mt-8"></div><h1 class="text-2xl font-extrabold mb-1">ℹ️ เกี่ยวกับเรา</h1><p class="text-slate-400 mb-3 text-sm">Basketball Training Hub</p>
+<div class="card"><div class="text-5xl mb-2">🏀</div><div class="font-bold text-lg text-orange-500">พันธกิจของเรา</div><p class="text-sm text-slate-300 mt-1">แอปฝึกซ้อมบาสเกตบอลครบวงจรสำหรับนักกีฬาทุกระดับ รวมการฝึกชูต การเพิ่มไอคิวบาส และการเสริมสร้างร่างกายไว้ในที่เดียว ใช้ได้ทั้งบนมือถือที่สนามและบนคอมพิวเตอร์</p></div>
+<div class="grid md:grid-cols-2 gap-3 mt-3">${[['🎯','Shooting Lab','บันทึกการชูต 11 โซนและดู Heatmap ความแม่นยำ'],['🧠','IQ Academy','Quiz สถานการณ์จริงและ Tactical Whiteboard'],['💪','Conditioning','ตารางซ้อม 3/5 วัน, Core Workout และวัดแรงกระโดด'],['📊','Dashboard','สรุปสถิติรายสัปดาห์และแผนซ้อมประจำวัน']].map(x=>`<div class="card"><div class="font-bold">${x[0]} ${x[1]}</div><div class="text-xs text-slate-400">${x[2]}</div></div>`).join('')}</div>
+<div class="card mt-3"><div class="font-bold mb-1">ทีมงาน</div><div class="text-sm text-slate-300">ชื่อทีม / ผู้พัฒนา: <span class="text-slate-400">(ใส่ชื่อของคุณที่นี่)</span></div><div class="text-sm text-slate-300">ติดต่อ: <span class="text-slate-400">(ใส่อีเมลหรือโซเชียล)</span></div><div class="text-xs text-slate-500 mt-2">เวอร์ชัน 1.0</div></div>`}
+
+/* ---------- Conditioning ---------- */
+const EX={box:['Box Jump','กระโดด','4 เซ็ต × 5 ครั้ง · พัก 90 วิ'],depth:['Depth Jump','กระโดด','3 เซ็ต × 6 ครั้ง · พัก 90 วิ'],split:['Bulgarian Split Squat','แรงขา','3 เซ็ต × 8 ครั้ง/ข้าง · พัก 60 วิ'],trap:['Trap Bar Deadlift','แรงขา','4 เซ็ต × 5 ครั้ง · พัก 90 วิ'],ladder:['Ladder Drills','คล่องตัว','4 รอบ · พัก 30 วิ'],shuf:['Lateral Shuffle','คล่องตัว','4 เซ็ต × 20 วิ · พัก 30 วิ'],shut:['5-10-5 Shuttle','คล่องตัว','5 รอบ · พัก 60 วิ'],slide:['Defensive Slide','คล่องตัว','4 เซ็ต × 30 วิ · พัก 30 วิ'],plank:['Plank','Core','3 เซ็ต × 45 วิ · พัก 30 วิ'],pall:['Pallof Press','Core','3 เซ็ต × 10 ครั้ง/ข้าง · พัก 30 วิ'],dead:['Dead Bug','Core','3 เซ็ต × 12 ครั้ง · พัก 30 วิ'],hang:['Hanging Knee Raise','Core','3 เซ็ต × 10 ครั้ง · พัก 45 วิ']};
+const PL={3:[['Lower Power',['box','split','plank']],['Agility + Core',['ladder','shuf','dead']],['Power + Stability',['depth','shut','pall']]],
+5:[['Vertical Power',['box','trap','plank']],['Agility',['ladder','shuf','shut']],['Strength + Core',['split','pall','dead']],['Jump Volume',['depth','box','trap']],['Agility + Core',['slide','shut','hang']]]};
+function cond(){const b=S.vj.map(x=>x[1]),mx=Math.max(...b)+3,mn=Math.min(...b)-3,pts=b.map((v,i)=>[20+i*(260/Math.max(1,b.length-1)),110-(v-mn)/(mx-mn)*95]);
+const r=+S.reach,t=+S.touch,u=S.unit==='in'?2.54:1,cm=(t-r)*u;
+return `<h1 class="text-2xl font-extrabold mb-3">💪 Athletic & Strength Conditioning</h1>
+<div class="card"><div class="font-bold mb-2">Workout Builder</div><div class="grid grid-cols-2 gap-2 mb-3"><button class="btn2 ${S.days===3?'on':''}" onclick="S.days=3;render()">3 วัน/สัปดาห์<br><span class="text-xs font-normal">ช่วงเปิดฤดูกาล</span></button><button class="btn2 ${S.days===5?'on':''}" onclick="S.days=5;render()">5 วัน/สัปดาห์<br><span class="text-xs font-normal">ช่วงปิดฤดูกาล</span></button></div>
+${PL[S.days].map((d,di)=>`<div class="mb-3"><div class="text-orange-500 font-bold text-sm">วันที่ ${di+1} · ${d[0]}</div>${d[1].map(id=>{const k=S.days+'-'+di+id;return `<label class="flex gap-3 items-start py-2 border-b border-slate-700 cursor-pointer"><input type="checkbox" class="!w-5 !h-5 !p-0 mt-1" ${S.chk[k]?'checked':''} onchange="S.chk['${k}']=this.checked;render()">${ill(id)}<div class="${S.chk[k]?'line-through opacity-50':''}"><div class="font-semibold">${EX[id][0]} <span class="text-xs text-slate-400">${EX[id][1]}</span></div><div class="text-xs text-slate-400">${EX[id][2]}</div></div></label>`}).join('')}</div>`).join('')}
+<div class="flex items-center gap-2 flex-wrap"><div class="text-sm font-bold">Rest Timer</div><div id="rt" class="text-3xl font-black text-orange-500 w-16">${S.rest}</div>${[30,60,90].map(s=>`<button class="btn2 !py-2" onclick="rest(${s})">${s}s</button>`).join('')}<button class="btn2 !py-2" onclick="rest(0)">หยุด</button></div></div>
+${kobe()}<div class="card mt-3"><div class="font-bold mb-2">Vertical Jump Tracker</div>
+<div class="grid grid-cols-3 gap-2"><div><label class="text-xs text-slate-400">Standing Reach</label><input type="number" inputmode="decimal" value="${S.reach}" oninput="S.reach=this.value;vjc()"></div><div><label class="text-xs text-slate-400">จุดที่แตะได้สูงสุด</label><input type="number" inputmode="decimal" value="${S.touch}" oninput="S.touch=this.value;vjc()"></div><div><label class="text-xs text-slate-400">หน่วย</label><select onchange="S.unit=this.value;render()"><option value="cm" ${S.unit==='cm'?'selected':''}>cm</option><option value="in" ${S.unit==='in'?'selected':''}>นิ้ว</option></select></div></div>
+<div id="vjr" class="my-3 text-center">${vjr(cm)}</div><button class="btn w-full" onclick="addVJ()">บันทึกผล</button>
+<svg viewBox="0 0 300 125" class="w-full mt-4"><polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#F97316" stroke-width="3"/>${pts.map((p,i)=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#fff"/><text x="${p[0]}" y="${p[1]-8}" font-size="9" fill="#fff" text-anchor="middle">${b[i]}</text><text x="${p[0]}" y="124" font-size="8" fill="#94A3B8" text-anchor="middle">${S.vj[i][0]}</text>`).join('')}</svg><div class="text-xs text-slate-400 text-center">พัฒนาการระยะกระโดด (ซม.)</div></div>`}
+function vjr(cm){return cm>0?`<span class="text-4xl font-black text-orange-500">${cm.toFixed(1)} cm</span> <span class="text-slate-400">= ${(cm/2.54).toFixed(1)} นิ้ว</span>`:'<span class="text-slate-400 text-sm">กรอกค่าเพื่อคำนวณระยะกระโดด</span>'}
+function vjc(){const u=S.unit==='in'?2.54:1;$('#vjr').innerHTML=vjr((+S.touch-+S.reach)*u)}
+function addVJ(){const u=S.unit==='in'?2.54:1,cm=(+S.touch-+S.reach)*u;if(!(cm>0))return;const d=new Date();S.vj.push([String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0'),+cm.toFixed(1)]);S.reach='';S.touch='';render()}
+const KB=[['Plank','3 เซ็ต × 30 วินาที','ฝึกความมั่นคงของลำตัว'],['Dead Bug','3 เซ็ต × 10 ครั้ง','คุมลำตัวขณะขยับแขนขา'],['Side Plank','2 เซ็ต × 20 วินาที/ข้าง','เสริมความมั่นคงด้านข้าง'],['Bird Dog','3 เซ็ต × 10 ครั้ง/ข้าง','ฝึกการทรงตัว'],['Glute Bridge','3 เซ็ต × 12 ครั้ง','เสริมสะโพกและการควบคุมลำตัว']];
+function kobe(){const n=KB.filter((x,i)=>S.chk['kb'+i]).length;return `<div class="card mt-3"><div class="font-bold">🔥 Kobe-inspired Core Workout</div><div class="text-xs text-slate-400 mb-2">ฝึก 3 วัน/สัปดาห์ · ประมาณ 15 นาที · เสร็จแล้ว ${n}/5</div>${KB.map((x,i)=>`<label class="flex gap-3 items-start py-2 border-b border-slate-700 cursor-pointer"><input type="checkbox" class="!w-5 !h-5 !p-0 mt-1" ${S.chk['kb'+i]?'checked':''} onchange="S.chk['kb${i}']=this.checked;render()">${ill(KBI[i])}<div class="${S.chk['kb'+i]?'line-through opacity-50':''}"><div class="font-semibold">${i+1}. ${x[0]}</div><div class="text-xs text-orange-400">${x[1]}</div><div class="text-xs text-slate-400">${x[2]}</div></div></label>`).join('')}
+<div class="mt-3 text-sm space-y-1"><div class="font-bold text-orange-500">ถ้าฝึกสม่ำเสมอ 3 วัน/สัปดาห์ 🏀</div><div>2–3 สัปดาห์: เริ่มรู้สึกว่าคุมลำตัวดีขึ้น</div><div>1–2 เดือน: ทรงตัวและควบคุมร่างกายดีขึ้น</div><div>3 เดือน: ความแข็งแรงของ Core พัฒนาชัดขึ้น</div><div class="text-xs text-slate-400 pt-1">ฝึกต่อเนื่อง 8–12 สัปดาห์ แล้วทดสอบ Plank และการทรงตัวเทียบกับวันแรก เป้าหมาย: Kobe-style body control ไม่ใช่แค่ซิกแพ็ก</div></div></div>`}
+let rtI=null;
+function rest(s){clearInterval(rtI);S.rest=s;const e=()=>{const el=$('#rt');if(el)el.textContent=S.rest};e();if(!s)return;rtI=setInterval(()=>{S.rest--;e();if(S.rest<=0){clearInterval(rtI);S.rest=0;e();try{navigator.vibrate&&navigator.vibrate(300)}catch(x){}}},1000)}
+
+location.hash.length>1?dispatchEvent(new Event('hashchange')):render();
+</script>
+</body>
+</html>
