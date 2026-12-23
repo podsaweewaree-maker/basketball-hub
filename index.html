@@ -29,7 +29,7 @@ const $=s=>document.querySelector(s);
 const NAV=[['dashboard','🏠','Dashboard'],['shoot','🎯','Shooting Lab'],['iq','🧠','IQ Academy'],['cond','💪','Conditioning'],['about','👤','Profile'],['cam','📷','AI Coach']];
 const ZN={paint:'Paint',midL:'Mid-range ซ้าย',midC:'Mid-range กลาง',midR:'Mid-range ขวา',baseL:'Baseline ซ้าย',baseR:'Baseline ขวา',cornL:'3-Point Corner ซ้าย',cornR:'3-Point Corner ขวา',wingL:'Wing ซ้าย',wingR:'Wing ขวา',top:'Top of the Key'};
 const S={page:'dashboard',sel:null,hist:[],iqTab:'quiz',qi:0,pick:null,iq:72,days:3,chk:{},rest:0,
-zones:{paint:[14,22],midL:[6,15],midC:[9,18],midR:[3,14],baseL:[4,10],baseR:[7,12],cornL:[8,16],cornR:[3,11],wingL:[5,16],wingR:[7,15],top:[10,24]},
+log:{},zones:{paint:[0,0],midL:[0,0],midC:[0,0],midR:[0,0],baseL:[0,0],baseR:[0,0],cornL:[0,0],cornR:[0,0],wingL:[0,0],wingR:[0,0],top:[0,0]},
 vj:[['10/11',48],['24/11',50],['01/12',52],['08/12',54],['15/12',57]],reach:'',touch:'',unit:'cm'};
 
 /* ---------- helpers ---------- */
@@ -38,7 +38,7 @@ const pc=z=>z[1]?Math.round(z[0]/z[1]*100)+'%':'–';
 const tot=()=>Object.values(S.zones).reduce((a,z)=>[a[0]+z[0],a[1]+z[1]],[0,0]);
 const go=p=>{location.hash=p};
 function nav(){$('#nav').innerHTML=NAV.map(([id,ic,t])=>`<button onclick="go('${id}')" class="flex-1 md:flex-none flex md:flex-row flex-col items-center md:gap-3 gap-0 py-2 md:px-3 md:rounded-xl text-xs md:text-sm ${S.page===id?'text-orange-500 md:bg-slate-800':'text-slate-400'}"><span class="text-xl">${ic}</span>${t}</button>`).join('')}
-function render(){if(S.page!=='cam')camStop();nav();$('#app').innerHTML=({dashboard,shoot,iq,cond,about,cam})[S.page]();if(S.page==='iq'&&S.iqTab==='board')initWB();$('#modal').innerHTML=S.page==='shoot'?modal():''}
+function render(){save();if(S.page!=='cam')camStop();nav();$('#app').innerHTML=({dashboard,shoot,iq,cond,about,cam})[S.page]();if(S.page==='iq'&&S.iqTab==='board')initWB();$('#modal').innerHTML=S.page==='shoot'?modal():''}
 window.addEventListener('hashchange',()=>{S.page=NAV.some(n=>n[0]===location.hash.slice(1))?location.hash.slice(1):'dashboard';S.sel=null;render()});
 
 /* ---------- Court ---------- */
@@ -55,18 +55,18 @@ ${poly('wingL',OUT.wingL)}${poly('wingR',OUT.wingR)}${poly('top',OUT.top)}${poly
 <g clip-path="url(#in)">${Object.keys(INN).map(k=>poly(k,INN[k])).join('')}</g>
 ${poly('paint','190,260 310,260 310,450 190,450')}${CL}${lab}</svg>
 <div class="flex flex-wrap gap-3 justify-center mt-3 text-xs"><span><b style="color:#22C55E">●</b> &gt; 50%</span><span><b style="color:#EAB308">●</b> 30–50%</span><span><b style="color:#EF4444">●</b> &lt; 30%</span><span><b style="color:#64748B">●</b> ยังไม่มีข้อมูล</span></div></div>
-<div class="grid grid-cols-3 gap-3 mt-3 text-center"><div class="card"><div class="text-2xl font-extrabold text-orange-500">${t[0]}</div><div class="text-xs text-slate-400">เข้า</div></div><div class="card"><div class="text-2xl font-extrabold">${t[1]}</div><div class="text-xs text-slate-400">ทั้งหมด</div></div><div class="card"><div class="text-2xl font-extrabold">${pc(t)}</div><div class="text-xs text-slate-400">FG%</div></div></div>`}
+<div class="grid grid-cols-3 gap-3 mt-3 text-center"><div class="card"><div class="text-2xl font-extrabold text-orange-500">${t[0]}</div><div class="text-xs text-slate-400">เข้า</div></div><div class="card"><div class="text-2xl font-extrabold">${t[1]}</div><div class="text-xs text-slate-400">ทั้งหมด</div></div><div class="card"><div class="text-2xl font-extrabold">${pc(t)}</div><div class="text-xs text-slate-400">FG%</div></div></div>${hist()}`}
 function modal(){if(!S.sel)return'';const z=S.zones[S.sel];return `<div class="fixed inset-0 z-40 bg-black/60 flex items-end md:items-center justify-center" onclick="S.sel=null;render()"><div class="card w-full max-w-md rounded-b-none md:rounded-b-2xl" style="padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))" onclick="event.stopPropagation()">
 <div class="flex justify-between items-start"><div><div class="text-xs text-slate-400">โซนที่เลือก</div><div class="text-xl font-extrabold">${ZN[S.sel]}</div></div><button class="text-slate-400 text-2xl" onclick="S.sel=null;render()">✕</button></div>
 <div class="text-center my-4"><div class="text-5xl font-black" style="color:${col(z)}">${pc(z)}</div><div class="text-slate-400">${z[0]} เข้า / ${z[1]} ครั้ง</div></div>
 <div class="grid grid-cols-2 gap-3"><button class="btn" style="background:#16A34A" onclick="shot(1)">+1 เข้า (Make)</button><button class="btn" style="background:#DC2626" onclick="shot(0)">+1 พลาด (Miss)</button></div>
 <button class="btn2 w-full mt-3 ${S.hist.length?'':'opacity-40'}" onclick="undo()">↩︎ ยกเลิกครั้งล่าสุด</button></div></div>`}
 function pickZone(id){S.sel=id;render()}
-function shot(m){const z=S.zones[S.sel];z[1]++;if(m)z[0]++;S.hist.push([S.sel,m]);render()}
-function undo(){const h=S.hist.pop();if(!h)return;const z=S.zones[h[0]];z[1]--;if(h[1])z[0]--;S.sel=h[0];render()}
+function shot(m){const d=td();logAdd(S.sel,m,d,1);S.hist.push([S.sel,m,d]);render()}
+function undo(){const h=S.hist.pop();if(!h)return;logAdd(h[0],h[1],h[2],-1);S.sel=h[0];render()}
 
 /* ---------- Dashboard ---------- */
-function dashboard(){const t=tot(),best=S.vj[S.vj.length-1][1];
+function dashboard(){const t=wk(),best=S.vj[S.vj.length-1][1];
 return `<h1 class="text-2xl font-extrabold">สวัสดี ${esc(S.pf.nick||S.pf.name||'นักกีฬา')} ${S.pf.av}</h1><p class="text-slate-400 mb-4 text-sm">สรุปการซ้อมสัปดาห์นี้</p>
 <div class="grid grid-cols-2 md:grid-cols-4 gap-3">${[['ช็อตที่ชูต',t[1]],['FG%',pc(t)],['เวทเทรนนิ่ง (นาที)',135],['Basketball IQ',S.iq]].map(([l,v])=>`<div class="card"><div class="text-3xl font-black text-orange-500">${v}</div><div class="text-xs text-slate-400">${l}</div></div>`).join('')}</div>
 <div class="card mt-3"><div class="text-xs text-orange-500 font-bold">DAILY WORKOUT</div><div class="text-lg font-extrabold">Vertical Power + Core</div><div class="text-slate-400 text-sm">Box Jump 4×5 · Split Squat 3×8 · Plank 3×45 วิ · ระยะกระโดดล่าสุด ${best} ซม.</div></div>
@@ -127,6 +127,31 @@ hang:[[30,14,'M30 18V36M30 36V52M24 4L28 18M36 4L32 18','M6 4H54'],[30,14,'M30 1
 const KBI=['plank','dead','side','bird','glute'];
 function ill(id){const f=IL[id];if(!f)return'';return `<svg viewBox="0 0 ${60*f.length} 60" class="shrink-0 rounded-lg" style="width:${f.length*52}px;height:52px;background:#0F172A;border:1px solid #334155" fill="none" stroke-linecap="round" stroke-linejoin="round">${f.map((a,i)=>`<g transform="translate(${60*i} 0)"><path d="M0 55H60" stroke="#334155"/><circle cx="${a[0]}" cy="${a[1]}" r="4" stroke="#fff" stroke-width="2"/><path d="${a[2]}" stroke="#fff" stroke-width="2.5"/><path d="${a[3]||''}" stroke="#F97316" stroke-width="2"/></g>`).join('')}</svg>`}
 
+/* ---------- Persistence, history, export/import ---------- */
+const KEY='bth_data',PO=['Point Guard','Shooting Guard','Small Forward','Power Forward','Center'];
+const dk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),td=()=>dk(new Date());
+function zsum(){Object.keys(S.zones).forEach(k=>S.zones[k]=[0,0]);Object.values(S.log).forEach(L=>Object.keys(L).forEach(k=>{if(S.zones[k]){S.zones[k][0]+=L[k][0];S.zones[k][1]+=L[k][1]}}))}
+function logAdd(id,m,d,k){const L=S.log[d]=S.log[d]||{},z=L[id]=L[id]||[0,0];z[1]+=k;if(m)z[0]+=k;if(z[1]<=0)delete L[id];if(!Object.keys(L).length)delete S.log[d];zsum()}
+function wk(){const k=dk(new Date(Date.now()-6*864e5));let a=[0,0];Object.keys(S.log).forEach(d=>{if(d>=k)Object.values(S.log[d]).forEach(z=>{a[0]+=z[0];a[1]+=z[1]})});return a}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({v:1,log:S.log,vj:S.vj,chk:S.chk,iq:S.iq,days:S.days}))}catch(e){}}
+function applyData(d){if(!d||typeof d!=='object')return false;
+if(d.log&&typeof d.log==='object'){const L={};Object.keys(d.log).forEach(k=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!d.log[k]||typeof d.log[k]!=='object')return;const o={};Object.keys(S.zones).forEach(z=>{const v=d.log[k][z];if(Array.isArray(v)&&Number.isFinite(v[0])&&Number.isFinite(v[1])&&v[0]>=0&&v[1]>=v[0])o[z]=[Math.floor(v[0]),Math.floor(v[1])]});if(Object.keys(o).length)L[k]=o});S.log=L}
+if(Array.isArray(d.vj)){const v=d.vj.filter(a=>Array.isArray(a)&&Number.isFinite(a[1])&&a[1]>0).map(a=>[String(a[0]).replace(/[^0-9A-Za-z\/\-]/g,'').slice(0,10),a[1]]);if(v.length)S.vj=v}
+if(d.chk&&typeof d.chk==='object'){const c={};Object.keys(d.chk).forEach(k=>{if(d.chk[k]===true&&/^[0-9a-z\-]{1,30}$/.test(k))c[k]=true});S.chk=c}
+if(Number.isFinite(d.iq))S.iq=Math.max(0,Math.min(100,d.iq));if(d.days===3||d.days===5)S.days=d.days;zsum();return true}
+try{applyData(JSON.parse(localStorage.getItem(KEY)||'null'))}catch(e){}
+function hist(){const ds=Object.keys(S.log).sort().slice(-14);if(!ds.length)return `<div class='card mt-3 text-sm text-slate-400'>ยังไม่มีประวัติ ข้อมูลจะถูกบันทึกอัตโนมัติรายวัน</div>`;
+const st=ds.map(d=>{const t=Object.values(S.log[d]).reduce((a,z)=>[a[0]+z[0],a[1]+z[1]],[0,0]);return [d,t[0],t[1],Math.round(t[0]/t[1]*100)]}),n=st.length,pts=st.map((s,i)=>[20+(n>1?i*260/(n-1):130),105-s[3]*0.9]);
+return `<div class='card mt-3'><div class='font-bold mb-2'>ประวัติ FG% รายวัน</div><svg viewBox='0 0 300 125' class='w-full'><path d='M20 15H280M20 60H280M20 105H280' stroke='#334155'/><polyline points='${pts.map(p=>p.join(',')).join(' ')}' fill='none' stroke='#F97316' stroke-width='3'/>${pts.map((p,i)=>`<circle cx='${p[0]}' cy='${p[1]}' r='4' fill='#fff'/><text x='${p[0]}' y='122' font-size='8' fill='#94A3B8' text-anchor='middle'>${st[i][0].slice(8)}/${st[i][0].slice(5,7)}</text>`).join('')}</svg><div class='text-sm mt-2 space-y-1'>${st.slice().reverse().slice(0,7).map(s=>`<div class='flex justify-between'><span>${s[0]}</span><span>${s[1]}/${s[2]} (${s[3]}%)</span></div>`).join('')}</div></div>`}
+function dataCard(){return `<div class='card mt-3'><div class='font-bold mb-1'>💾 ข้อมูลของฉัน</div><div class='text-xs text-slate-400 mb-3'>บันทึกอัตโนมัติในเบราว์เซอร์เครื่องนี้ ใช้ส่งออก/นำเข้าเพื่อสำรองหรือย้ายไปเครื่องอื่น</div><div class='grid grid-cols-2 gap-2'><button class='btn' onclick='dExp()'>⬇ ส่งออก (JSON)</button><label class='btn2 text-center cursor-pointer'>⬆ นำเข้าไฟล์<input type='file' accept='.json,application/json' class='hidden' onchange='dFile(this)'></label></div><textarea id='dj' rows='3' class='mt-3 text-xs' placeholder='หรือวางข้อความ JSON ที่นี่ แล้วกดนำเข้าจากข้อความ'></textarea><button class='btn2 w-full mt-2' onclick='dImp()'>นำเข้าจากข้อความ (แทนที่ข้อมูลเดิม)</button><div id='dm' class='text-sm mt-2'></div></div>`}
+const dMsg=(t,ok)=>{const e=$i('dm');if(e){e.textContent=t;e.style.color=ok?'#22C55E':'#F97316'}};
+function dExp(){const j=JSON.stringify({v:1,app:'basketball-hub',at:new Date().toISOString(),log:S.log,vj:S.vj,chk:S.chk,iq:S.iq,days:S.days,profile:S.pf,cam:C.cs});$i('dj').value=j;try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));a.download='basketball-hub-'+td()+'.json';document.body.appendChild(a);a.click();a.remove();dMsg('ส่งออกแล้ว ถ้าไฟล์ไม่ถูกดาวน์โหลด ให้คัดลอกข้อความในช่องด้านบนไปเก็บไว้',1)}catch(e){dMsg('ดาวน์โหลดไม่ได้ ให้คัดลอกข้อความในช่องด้านบนไปเก็บไว้',0)}}
+function dApply(t){if(t.length>2e6){dMsg('ข้อมูลใหญ่เกินไป',0);return}let d;try{d=JSON.parse(t)}catch(e){dMsg('ไม่ใช่ JSON ที่ถูกต้อง',0);return}if(!d||d.v!==1||d.app!=='basketball-hub'){dMsg('ไม่ใช่ไฟล์สำรองของแอปนี้',0);return}
+applyData(d);const p=d.profile;if(p&&typeof p==='object'){['name','nick','num','team','h','w','bio'].forEach(k=>{if(typeof p[k]==='string')S.pf[k]=p[k].slice(0,300)});if(PO.includes(p.pos))S.pf.pos=p.pos;if(AV.includes(p.av))S.pf.av=p.av;if(/^#[0-9A-Fa-f]{6}$/.test(p.ac))S.pf.ac=p.ac;try{localStorage.setItem('bth_pf',JSON.stringify(S.pf))}catch(e){}applyAc()}
+if(d.cam&&typeof d.cam==='object'){['sq','pg','vj','best'].forEach(k=>{if(Number.isFinite(d.cam[k])&&d.cam[k]>=0)C.cs[k]=d.cam[k]});csave()}save();render();dMsg('นำเข้าข้อมูลสำเร็จ',1)}
+function dFile(i){const f=i.files[0];if(!f)return;if(f.size>2e6){dMsg('ไฟล์ใหญ่เกินไป',0);return}const r=new FileReader();r.onload=()=>dApply(String(r.result));r.readAsText(f)}
+function dImp(){dApply($i('dj').value)}
+
 /* ---------- AI Camera Coach ---------- */
 const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14',MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 const C={mode:0,side:0,facing:'user',rt:0,stream:null,lm:null,run:false,W:1,H:1,lt:-1,shot:null,last:null,cal:null,cur:null,kh:[],rep:{n:0,st:'up',air:false,peak:0},cs:{sq:0,pg:0,vj:0,best:0}};
@@ -186,7 +211,7 @@ return `<h1 class="text-2xl font-extrabold mb-3">👤 โปรไฟล์ข�
 <label class="text-xs text-slate-400 block mt-3 mb-1">ตำแหน่ง</label><div class="flex flex-wrap gap-2">${['Point Guard','Shooting Guard','Small Forward','Power Forward','Center'].map(x=>`<button class="btn2 text-sm ${p.pos===x?'on':''}" onclick="pf('pos','${x}',1)">${x}</button>`).join('')}</div>
 <label class="text-xs text-slate-400 block mt-3 mb-1">อวตาร</label><div class="flex flex-wrap gap-2">${AV.map(x=>`<button class="btn2 text-2xl !p-2 ${p.av===x?'on':''}" onclick="pf('av','${x}',1)">${x}</button>`).join('')}</div>
 <label class="text-xs text-slate-400 block mt-3 mb-1">สีธีม</label><div class="flex gap-3">${AC.map(c=>`<button class="w-9 h-9 rounded-full" style="background:${c};border:3px solid ${p.ac===c?'#fff':'transparent'}" onclick="pf('ac','${c}',1)"></button>`).join('')}</div>
-<label class="text-xs text-slate-400 block mt-3 mb-1">เกี่ยวกับตัวฉัน</label><textarea rows="3" oninput="pf('bio',this.value)">${esc(p.bio)}</textarea></div>`}
+<label class="text-xs text-slate-400 block mt-3 mb-1">เกี่ยวกับตัวฉัน</label><textarea rows="3" oninput="pf('bio',this.value)">${esc(p.bio)}</textarea></div>${dataCard()}`}
 
 /* ---------- About ---------- */
 function about(){return `${profile()}<div class="mt-8"></div><h1 class="text-2xl font-extrabold mb-1">ℹ️ เกี่ยวกับเรา</h1><p class="text-slate-400 mb-3 text-sm">Basketball Training Hub</p>
